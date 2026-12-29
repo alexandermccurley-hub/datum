@@ -1,6 +1,6 @@
 # Datum
 
-A study app for chemistry, physics, materials engineering and composites. 373 questions, 249 equations with calculators, 72 lessons, reference tables and a fact for every day of the year. It installs on a phone and works offline. Progress stays on the device.
+A study app for chemistry, physics, materials engineering and composites. 533 questions, 249 equations with calculators, 72 lessons, reference tables and a fact for every day of the year. It installs on a phone and works offline. Progress stays on the device.
 
 **Install:** open the site on your phone. On iPhone use Safari, then Share, then Add to Home Screen. On Android use Chrome, then Install.
 

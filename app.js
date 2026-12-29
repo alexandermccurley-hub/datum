@@ -483,13 +483,15 @@ SCREENS.progress = d => {
 };
 
 /* ---------- practice setup ---------- */
-const PREF0 = { d: DK.slice(), s: [], l: 0, k: ["q", "r", "n"], n: 10 };
+const PREF0 = { d: DK.slice(), s: [], l: 0, k: ["f", "q", "r", "n"], n: 10 };
 let pref = { ...PREF0 };
-const KINDS = [["q", "Concept questions", "Four choices, with the reason each one is right or wrong."], ["r", "Equation recall", "See the name, write the equation from memory, grade yourself."], ["n", "Number problems", "Fresh numbers every time. Type the answer, within 2%."]];
+/* Quick facts are ordinary questions under their own subtopic, with their own switch. */
+const kindOf = i => i.s === "Quick facts" ? "f" : i.kind;
+const KINDS = [["f", "Quick facts", "Short general knowledge: names, numbers, records and discoveries."], ["q", "Concept questions", "Four choices, with the reason each one is right or wrong."], ["r", "Equation recall", "See the name, write the equation from memory, grade yourself."], ["n", "Number problems", "Fresh numbers every time. Type the answer, within 2%."]];
 const subKey = i => i.d + ":" + i.s;
-const pool = () => [...ITEMS.values()].filter(i => pref.d.includes(i.d) && pref.k.includes(i.kind) && (!pref.l || i.l === pref.l) && (!pref.s.some(x => x.startsWith(i.d + ":")) || pref.s.includes(subKey(i))));
+const pool = () => [...ITEMS.values()].filter(i => pref.d.includes(i.d) && pref.k.includes(kindOf(i)) && (!pref.l || i.l === pref.l) && (!pref.s.some(x => x.startsWith(i.d + ":")) || pref.s.includes(subKey(i))));
 SCREENS.practice = () => {
-  const have = new Set([...ITEMS.values()].map(i => i.kind)), doms = DK.filter(d => keysIn(d).length);
+  const have = new Set([...ITEMS.values()].map(kindOf)), doms = DK.filter(d => keysIn(d).length);
   if (!ITEMS.size) return page("Practice", `<div class="empty"><h3>The questions did not load</h3><p>Reload the page to try again. Your progress is safe.</p></div>`);
   return page("Practice", `
   ${ses && ses.log.length ? `<div class="resume"><div><h3>Session in progress</h3><p class="mute">${ses.log.length} of ${ses.q.length} answered. Finished answers are already saved.</p></div><div><button class="btn primary" data-act="resume">Resume</button><button class="btn" data-act="discard">Discard</button></div></div>` : ""}
@@ -512,7 +514,7 @@ function poolLine() {
   $("topicSum").textContent = names.length ? (names.length > 2 ? names.length + " chosen" : names.join(", ")) : "All";
   $("poolLine").textContent = p.length ? `${p.length} match: ${due} due, ${fresh} new` : "Nothing matches. Turn on another subject, level or kind.";
   const b = $("goBtn"); b.disabled = !n; b.textContent = n ? `Start ${plural(n, "question")}` : "Start";
-  store.set(PREFK, pref);
+  store.set(PREFK, { ...pref, v: 2 });
 }
 
 /* ---------- building a session: due first, then unseen, then the rest ---------- */
@@ -877,7 +879,8 @@ indexContent();
 S = merge(store.get(LSK), null);
 storageOk = store.set(LSK, S);
 const p = store.get(PREFK);
-if (isObj(p)) pref = { d: list(p.d).filter(d => DOM[d]), s: list(p.s).filter(s => typeof s === "string" && [...ITEMS.values()].some(i => subKey(i) === s)), l: [0, 1, 2, 3].includes(p.l) ? p.l : 0, k: list(p.k).filter(k => "qrn".includes(k)), n: [5, 10, 20].includes(p.n) ? p.n : 10 };
+if (isObj(p)) pref = { d: list(p.d).filter(d => DOM[d]), s: list(p.s).filter(s => typeof s === "string" && [...ITEMS.values()].some(i => subKey(i) === s)), l: [0, 1, 2, 3].includes(p.l) ? p.l : 0, k: list(p.k).filter(k => "fqrn".includes(k)), n: [5, 10, 20].includes(p.n) ? p.n : 10 };
+if (isObj(p) && !p.v && !pref.k.includes("f")) pref.k.unshift("f"); /* choices saved before quick facts existed */
 ses = validSession(store.get(SESK));
 last = validSession(store.get(LASTK));
 if (last && last.log.length !== last.q.length) last = null;

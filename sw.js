@@ -1,5 +1,5 @@
 // Offline support. Written by release.sh; do not edit by hand.
-const VERSION = "datum-3d535ba345";
+const VERSION = "datum-5908af065c";
 const FILES = ["./",
   "app.css",
   "app.js",
