@@ -1,0 +1,20 @@
+@font-face{font-family:"Barlow";font-weight:400;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:500;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:500;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:600;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:700;font-display:swap;src:url(fonts/barlow-semi-condensed-latin-700-normal.woff2) format("woff2")}
+
+/* Installed app: keep clear of the home indicator and notch. */
+:root{--sab:env(safe-area-inset-bottom,0px)}
+@media (max-width:899px){
+  .tabs{height:calc(var(--tab) + var(--sab));padding-bottom:var(--sab)}
+  .go{bottom:calc(var(--tab) + var(--sab))}
+  body{padding-bottom:calc(var(--tab) + var(--sab) + 24px)}
+  .dock{padding-bottom:calc(14px + var(--sab))}
+}
+body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.inst{display:flex;align-items:center;gap:14px;padding:14px var(--gut);background:var(--sunken);border-bottom:1px solid var(--line)}
+.inst p{margin:0;flex:1;font-size:16px;line-height:1.35}
+.inst .btn{flex:none}
+.inst .x{flex:none;width:44px;height:44px;border:0;background:none;color:inherit;font:400 26px/1 var(--body);cursor:pointer}
