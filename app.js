@@ -415,6 +415,20 @@ const Hero = {
   },
   stop() { if (this.h) attempt(() => this.h.destroy()); this.h = null; }
 };
+const SHARE_IC = '<svg viewBox="0 0 24 24" class="i" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 12.5V20h14v-7.5"/></svg>';
+function shareBtn(t, id, cls = "") { return `<button class="${cls}" data-act="share" data-t="${t}" data-id="${esc(id)}" aria-label="Share this fact">${SHARE_IC}${cls.includes("sq") ? "" : "<span>Share this fact</span>"}</button>`; }
+/* The installed app opens the phone's share sheet. Inside Claude that is not available, so the text is copied. */
+async function shareFact(b) {
+  const q = b.dataset.t === "q" && ITEMS.get(b.dataset.id), f = !q && FX.find(f => f.id === b.dataset.id);
+  if (!q && !f) return;
+  const text = q ? `${q.ref.q}\n\n${q.ref.o[0]}. ${q.ref.w[0]}` : `${f.h}\n\n${f.b}`;
+  const url = /github\.io$/.test(location.hostname) ? location.href.split("#")[0] : "";
+  if (navigator.share && url) { try { await navigator.share({ text, url }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  let ok = false; try { await navigator.clipboard.writeText(text + (url ? "\n\n" + url : "")); ok = true; } catch (e) {}
+  let t = $("toast"); if (!t) { t = document.createElement("p"); t.id = "toast"; t.setAttribute("role", "status"); document.body.append(t); }
+  t.textContent = ok ? "Copied. Paste it anywhere." : "Copying is blocked here."; t.hidden = false;
+  clearTimeout(shareFact.t); shareFact.t = setTimeout(() => t.hidden = true, 2200);
+}
 function saveBtn(id, cls = "") { const on = S.saved[id] && S.saved[id].on; return `<button class="${cls} star" data-act="saveFact" data-id="${esc(id)}" aria-pressed="${!!on}" aria-label="Save this fact">${ic("save")}</button>`; }
 function renderPoster(anim) {
   const box = $("poster");
@@ -424,7 +438,7 @@ function renderPoster(anim) {
   box.className = "poster d-" + f.d;
   $("factDate").textContent = n ? dayName(n) : "Another fact";
   $("factHead").textContent = f.h; $("factBody").textContent = f.b;
-  $("factActs").innerHTML = `<button class="btn primary" data-act="another">Another fact</button><a class="btn" href="#facts">Past facts</a>${saveBtn(f.id, "btn sq")}`;
+  $("factActs").innerHTML = `<button class="btn primary" data-act="another" aria-label="Another fact">Another</button><a class="btn" href="#facts">Past facts</a>${shareBtn("f", f.id, "btn sq")}${saveBtn(f.id, "btn sq")}`;
   if (!S.seen[f.id]) stamp("seen", f.id, {});
   if (anim) for (const id of ["factHead", "factBody"]) { const e = $(id); e.classList.remove("swap"); void e.offsetWidth; e.classList.add("swap"); }
   Hero.start(f.d, n ? n : hash(f.id));
@@ -483,11 +497,13 @@ SCREENS.progress = d => {
 };
 
 /* ---------- practice setup ---------- */
-const PREF0 = { d: DK.slice(), s: [], l: 0, k: ["f", "q", "r", "n"], n: 10 };
+const PREF0 = { d: DK.slice(), s: [], l: 0, k: ["w", "f", "q", "r", "n"], n: 10 };
 let pref = { ...PREF0 };
-/* Quick facts are ordinary questions under their own subtopic, with their own switch. */
-const kindOf = i => i.s === "Quick facts" ? "f" : i.kind;
-const KINDS = [["f", "Quick facts", "Short general knowledge: names, numbers, records and discoveries."], ["q", "Concept questions", "Four choices, with the reason each one is right or wrong."], ["r", "Equation recall", "See the name, write the equation from memory, grade yourself."], ["n", "Number problems", "Fresh numbers every time. Type the answer, within 2%."]];
+/* Quick facts and Cool facts are ordinary questions under their own subtopics, each with its own switch. */
+const kindOf = i => i.s === "Quick facts" ? "f" : i.s === "Cool facts" ? "w" : i.kind === "q" && isSum(i.ref) ? "n" : i.kind;
+/* a four-choice question that is really a calculation: numeric answer, and at least two numbers given */
+function isSum(q) { return /^[−-]?\d/.test(q.o[0]) && (q.q.match(/\d+(\.\d+)?/g) || []).length >= 2; }
+const KINDS = [["w", "Cool facts", "Surprising things worth sharing. Each answer has a Share button."], ["f", "Quick facts", "Short general knowledge: names, numbers, records and discoveries."], ["q", "Concept questions", "Four choices, with the reason each one is right or wrong."], ["r", "Equation recall", "See the name, write the equation from memory, grade yourself."], ["n", "Number problems", "Calculations. Most use fresh numbers each time and take a typed answer, within 2%."]];
 const subKey = i => i.d + ":" + i.s;
 const pool = () => [...ITEMS.values()].filter(i => pref.d.includes(i.d) && pref.k.includes(kindOf(i)) && (!pref.l || i.l === pref.l) && (!pref.s.some(x => x.startsWith(i.d + ":")) || pref.s.includes(subKey(i))));
 SCREENS.practice = () => {
@@ -514,12 +530,25 @@ function poolLine() {
   $("topicSum").textContent = names.length ? (names.length > 2 ? names.length + " chosen" : names.join(", ")) : "All";
   $("poolLine").textContent = p.length ? `${p.length} match: ${due} due, ${fresh} new` : "Nothing matches. Turn on another subject, level or kind.";
   const b = $("goBtn"); b.disabled = !n; b.textContent = n ? `Start ${plural(n, "question")}` : "Start";
-  store.set(PREFK, { ...pref, v: 2 });
+  store.set(PREFK, { ...pref, v: 3 });
 }
 
 /* ---------- building a session: due first, then unseen, then the rest ---------- */
 let ses = null, last = null;
+/* Facts lead: when several kinds are on, a session is about 30% cool facts, 40% quick facts, 20% concepts, 10% equations and numbers. */
+const MIX = { w: 3, f: 4, q: 2, r: .5, n: .5 };
 function build(items, n) {
+  const by = {};
+  for (const i of items) (by[kindOf(i)] ||= []).push(i);
+  const kinds = Object.keys(by), sum = kinds.reduce((t, k) => t + MIX[k], 0);
+  const share = kinds.map(k => ({ k, want: n * MIX[k] / sum, x: Math.random() / 100 }));
+  share.forEach(q => { by[q.k] = rank(by[q.k]); q.got = Math.min(Math.floor(q.want + 1e-9), by[q.k].length); });
+  let left = Math.min(n, items.length) - share.reduce((t, q) => t + q.got, 0);
+  while (left > 0) { const q = share.filter(q => q.got < by[q.k].length).sort((a, b) => (b.want - b.got + b.x) - (a.want - a.got + a.x))[0]; if (!q) break; q.got++; left--; }
+  return shuffle(share.flatMap(q => by[q.k].slice(0, q.got)));
+}
+/* due first, then unseen, then the rest */
+function rank(items) {
   const due = [], fresh = [], rest = [];
   for (const i of shuffle(items)) { const r = S.items[i.key]; (!r ? fresh : isDue(r) ? due : rest).push(i); }
   const at = i => S.items[i.key].d + INT[S.items[i.key].b];
@@ -527,7 +556,7 @@ function build(items, n) {
   /* do not quiz recall and numbers of one equation in the same short session unless there is nothing else */
   const out = [], used = new Set(), spare = [];
   for (const i of [...due, ...fresh, ...rest]) { const id = i.kind === "q" ? i.key : i.ref.id; if (used.has(id)) spare.push(i); else { used.add(id); out.push(i); } }
-  return out.concat(spare).slice(0, n);
+  return out.concat(spare);
 }
 function entry(i) {
   if (i.kind === "q") return { k: i.key, p: shuffle([0, 1, 2, 3]) };
@@ -604,6 +633,7 @@ function paintQ(c) {
     el.classList.toggle("open", right || mine);
   });
   box.insertAdjacentHTML("beforeend", `<p class="tip">Tap another answer to see why it is wrong.</p>`);
+  if (q.s === "Cool facts") box.querySelector(".right .why > div").insertAdjacentHTML("beforeend", shareBtn("q", q.id, "btn share"));
   dock(c);
   bringUp(box.querySelector(c.ok ? ".right" : ".wrong"));
 }
@@ -814,6 +844,7 @@ const ACT = {
   search: openSearch, closeSearch,
   another() { const left = FX.filter(f => !S.seen[f.id]), from = left.length ? left : FX.filter(f => f !== shown.f); if (!from.length) return; shown = { f: from[Math.floor(Math.random() * from.length)], n: null }; renderPoster(true); const b = document.querySelector("[data-act=another]"); b && b.focus({ preventScroll: true }); },
   openFact(b) { const f = fxById.get(b.dataset.id); closeSearch(); shown = { f, n: null }; if (route.name === "today") { renderPoster(true); scrollTo(0, 0); } else go("today"); },
+  share(b) { shareFact(b); },
   saveFact(b) { const id = b.dataset.id, on = !(S.saved[id] && S.saved[id].on); stamp("saved", id, { on }); press(b, on); },
   factTab(b) { factTab = b.dataset.k; show(true); const e = document.querySelector(`[data-k="${factTab}"]`); e && e.focus(); },
   review() { begin(dueKeys().slice(0, 20).map(k => ITEMS.get(k)), "Review"); },
@@ -879,8 +910,9 @@ indexContent();
 S = merge(store.get(LSK), null);
 storageOk = store.set(LSK, S);
 const p = store.get(PREFK);
-if (isObj(p)) pref = { d: list(p.d).filter(d => DOM[d]), s: list(p.s).filter(s => typeof s === "string" && [...ITEMS.values()].some(i => subKey(i) === s)), l: [0, 1, 2, 3].includes(p.l) ? p.l : 0, k: list(p.k).filter(k => "fqrn".includes(k)), n: [5, 10, 20].includes(p.n) ? p.n : 10 };
-if (isObj(p) && !p.v && !pref.k.includes("f")) pref.k.unshift("f"); /* choices saved before quick facts existed */
+if (isObj(p)) pref = { d: list(p.d).filter(d => DOM[d]), s: list(p.s).filter(s => typeof s === "string" && [...ITEMS.values()].some(i => subKey(i) === s)), l: [0, 1, 2, 3].includes(p.l) ? p.l : 0, k: list(p.k).filter(k => "wfqrn".includes(k)), n: [5, 10, 20].includes(p.n) ? p.n : 10 };
+/* turn on kinds that did not exist when these choices were saved */
+if (isObj(p)) for (const [k, since] of [["f", 2], ["w", 3]]) if ((p.v || 0) < since && !pref.k.includes(k)) pref.k.unshift(k);
 ses = validSession(store.get(SESK));
 last = validSession(store.get(LASTK));
 if (last && last.log.length !== last.q.length) last = null;
